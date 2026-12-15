@@ -1,9 +1,9 @@
 {
-  "versao": "1.1",
-  "notas": "Prévia antes de editar, som no destaque, canto do logo, área útil do Instagram e copiar estilo por link",
+  "versao": "1.2",
+  "notas": "Logo sem a borda: o fundo quadrado de logos em JPG sai sozinho",
   "arquivos": {
     "janela.py": "690bf02bc2908e37ba2ba7402b3a7bf2390f1b6975466517a940ba14726a3b55",
-    "editar.py": "0f85f6caa53e685f0fca0d58d4b0a147793546a6711e8fab4829acb7a3667335",
+    "editar.py": "315bd849beb8a42c29bd82377691423d6597bedeb3ad88c5ed705e2293707403",
     "identidade.py": "d9ff9bcb27c68ee80ea74cf7622549686fdb349adc91f40a54594049a6758c6f",
     "estilo_video.py": "05b7646833e0dd62f91cdc0ca89056f420d089f9910a68131da86b2b130b002d",
     "atualizar.py": "d34b97db2d8a079a47f8d4878fbf6365de25c055d327876893f2bdc11227dff7",

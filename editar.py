@@ -14,6 +14,7 @@ Destaque: trecho da fala escrito grande, palavra por palavra na hora em que é d
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -574,6 +575,51 @@ def rgba(imagem: str | Path, largura: int) -> np.ndarray:
     return np.frombuffer(r.stdout, np.uint8).reshape(-1, 4)
 
 
+def logo_sem_fundo(logo: str) -> str:
+    """Logo em JPG (ou PNG sem transparência) vem num quadrado de fundo, que no vídeo parece uma borda.
+    Tira só o fundo ligado às bordas da imagem: o branco de dentro do desenho (letras, símbolo) fica."""
+    fonte = Path(logo)
+    chave = hashlib.sha256(f"{fonte.resolve()}|{fonte.stat().st_mtime}".encode()).hexdigest()[:10]
+    pronto = PERFIL_ARQ.parent / f"logo-sem-fundo-{chave}.png"  # refaz só se o logo mudar
+    if pronto.exists():
+        return str(pronto)
+    larg = 840
+    px = rgba(logo, larg)
+    im = px.reshape(len(px) // larg, larg, 4).copy()
+    if (im[..., 3] < 250).mean() > 0.02:
+        return logo  # já tem fundo transparente
+    borda = np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]])[:, :3].astype(float)
+    cor_fundo = np.median(borda, 0)
+    if (np.abs(borda - cor_fundo).max(1) < 40).mean() < 0.6:
+        return logo  # borda sem cor única (foto, degradê): melhor não mexer
+    dist = np.abs(im[..., :3].astype(float) - cor_fundo).max(-1)
+    parecido = dist < 40
+    fundo = np.zeros_like(parecido)
+    fundo[[0, -1]], fundo[:, [0, -1]] = parecido[[0, -1]], parecido[:, [0, -1]]
+    while True:  # espalha a partir da borda só por pixels da cor do fundo
+        novo = fundo.copy()
+        novo[1:] |= fundo[:-1]
+        novo[:-1] |= fundo[1:]
+        novo[:, 1:] |= fundo[:, :-1]
+        novo[:, :-1] |= fundo[:, 1:]
+        novo &= parecido
+        if (novo == fundo).all():
+            break
+        fundo = novo
+    beira = np.zeros_like(fundo)  # contorno do desenho: meio transparente, sem serrilhado nem halo
+    beira[1:] |= fundo[:-1]
+    beira[:-1] |= fundo[1:]
+    beira[:, 1:] |= fundo[:, :-1]
+    beira[:, :-1] |= fundo[:, 1:]
+    beira &= ~fundo
+    im[..., 3][fundo] = 0
+    im[..., 3][beira] = np.clip((dist[beira] - 20) / 60 * 255, 0, 255).astype(np.uint8)
+    pronto.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{larg}x{len(im)}",
+                    "-i", "-", "-frames:v", "1", str(pronto)], input=im.tobytes(), check=True, **SEM_JANELA)
+    return str(pronto)
+
+
 def medir_logo(logo: str) -> tuple[bool, int]:
     """(o logo é quase todo claro?, altura dele com LOGO_CANTO de largura). Decide a placa atrás dele."""
     px = rgba(logo, LOGO_CANTO)
@@ -643,6 +689,21 @@ def autoteste() -> None:
         with wave.open(str(arq)) as wv:
             x = np.abs(np.frombuffer(wv.readframes(wv.getnframes()), np.int16).astype(float))
         assert abs(np.convolve(x, np.ones(480) / 480, "same").argmax() / 48000 - pico) < 0.05, tipo  # pico onde diz
+    import tempfile
+    pasta = Path(tempfile.mkdtemp())
+    desenho = np.full((200, 200, 3), 255, np.uint8)  # fundo branco, círculo vermelho com miolo branco
+    yy, xx = np.mgrid[:200, :200]
+    desenho[(yy - 100) ** 2 + (xx - 100) ** 2 < 80 ** 2] = (180, 20, 30)
+    desenho[(yy - 100) ** 2 + (xx - 100) ** 2 < 20 ** 2] = 255
+    jpg = pasta / "logo.png"
+    subprocess.run([ffmpeg(), "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "200x200", "-i", "-",
+                    str(jpg)], input=desenho.tobytes(), check=True, **SEM_JANELA)
+    global PERFIL_ARQ
+    PERFIL_ARQ, antes = pasta / "perfil.json", PERFIL_ARQ
+    limpo = rgba(logo_sem_fundo(str(jpg)), 840).reshape(840, 840, 4)
+    PERFIL_ARQ = antes
+    assert limpo[5, 5, 3] == 0 and limpo[420, 420, 3] == 255 and limpo[420, 200, 3] == 255  # fundo sai, miolo fica
+    shutil.rmtree(pasta)
     print("autoteste ok")
 
 
@@ -659,6 +720,7 @@ def editar(video: Path, destaques=(), trocas=(), prompt: str = "", estilo: str =
     final = bool(perfil["chamada"] or perfil["rede"])
     segura = max(segura, 2.5) if final else segura  # tempo de ler a chamada
     logo = perfil["logo"] if perfil["logo"] and Path(perfil["logo"]).is_file() else ""
+    logo = logo_sem_fundo(logo) if logo else ""
     if perfil["logo"] and not logo:
         log("Atenção: não achei o arquivo do logo, então o vídeo vai sair sem ele. "
             "Escolha o logo de novo em Dados do sindicato.")
