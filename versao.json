@@ -1,0 +1,12 @@
+{
+  "versao": "1.0",
+  "notas": "Primeira versão publicada",
+  "arquivos": {
+    "janela.py": "e5bf95fae05235cb0c6bb573aef654ffbd219e131944b2e0ccb28c7dbdc2829e",
+    "editar.py": "96307996a81eef53bd032154d44289853ed00dd67fa221ef0a113e6f442c9c73",
+    "identidade.py": "d9ff9bcb27c68ee80ea74cf7622549686fdb349adc91f40a54594049a6758c6f",
+    "estilo_video.py": "c84b7d49e905aecf82d3382fb1db541d100f159f0ce910355e788f2684665497",
+    "atualizar.py": "d34b97db2d8a079a47f8d4878fbf6365de25c055d327876893f2bdc11227dff7",
+    "AJUDA.html": "1196a15bd74c959587bf48b94d8c2362f835fb66b43f51b85ee0c88bcd5eb722"
+  }
+}

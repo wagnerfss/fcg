@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuda: Editor Vídeo Sindical</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 20px; line-height: 1.6; color: #111;
+         background: #fff; max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.35rem; margin-top: 2.2rem; border-bottom: 3px solid #111; padding-bottom: .2rem; }
+  h3 { font-size: 1.1rem; margin: 1.4rem 0 .3rem; }
+  p.sub { margin-top: 0; color: #333; }
+  ol li, ul li { margin-bottom: .6rem; }
+  b, strong { font-weight: 700; }
+  kbd { font-family: inherit; border: 2px solid #111; border-radius: 4px; padding: 0 .3rem; background: #f4f4f4; }
+  code { font-size: .95em; background: #f4f4f4; padding: 0 .25rem; border-radius: 3px; }
+  .caixa { border-left: 6px solid #111; background: #f4f4f4; padding: .6rem 1rem; margin: 1rem 0; }
+  nav ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+  a { color: #0645ad; }
+  a:focus { outline: 3px solid #111; outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<h1>Ajuda: Editor Vídeo Sindical</h1>
+<p class="sub">Para editar vídeos curtos (Reels) de até 90 segundos, gravados em pé. Gratuito: tudo roda no seu computador.</p>
+
+<div class="caixa">
+  <b>Letra pequena?</b> Aqui na Ajuda, aperte <kbd>Ctrl</kbd> e <kbd>+</kbd>.
+  Na janela do editor, use os botões <b>A+</b> e <b>A−</b> no alto (ou <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>Ctrl</kbd> <kbd>−</kbd>).
+</div>
+
+<nav aria-label="Nesta página">
+  <ul>
+    <li><a href="#passos">Passo a passo</a></li>
+    <li><a href="#sindicato">Dados do sindicato</a></li>
+    <li><a href="#estilo">Estilo</a></li>
+    <li><a href="#duvidas">Dúvidas comuns</a></li>
+    <li><a href="#teclado">Teclado</a></li>
+  </ul>
+</nav>
+
+<h2 id="passos">Passo a passo</h2>
+<ol>
+  <li><b>Vídeo.</b> Clique em <b>Escolher...</b> e escolha o vídeo gravado em pé, com até 90 segundos.</li>
+  <li><b>Frases em destaque.</b> Escreva, uma por linha, as frases que devem aparecer em letras grandes,
+      <b>exatamente como foram ditas</b>. Coloque <code>*asteriscos*</code> na palavra que deve sair colorida.
+      Exemplo: <code>assembleia dia *25*</code>.
+      <br>Não lembra o que foi dito? Clique em <b>Ver o que foi dito</b>, selecione o trecho com o mouse e clique em
+      <b>Usar como destaque</b>.
+      <br>Tem o roteiro do “Fecha Com a Gente”? Clique em <b>Colar roteiro...</b> e cole o roteiro inteiro: os destaques
+      e o estilo são preenchidos sozinhos.</li>
+  <li><b>Correções da legenda</b> (opcional). Se a legenda escrever uma palavra errada, escreva uma correção por linha:
+      <code>errado=certo</code>. Exemplo: <code>Itau=Itaú</code>.</li>
+  <li><b>Estilo.</b> Escolha um dos estilos prontos ou o <b>Meu estilo</b> (veja <a href="#estilo">Estilo</a>).</li>
+  <li><b>Editar vídeo.</b> Clique no botão grande <b>5. Editar vídeo</b> e espere. Quando terminar, clique em
+      <b>Abrir vídeo pronto</b>. O arquivo fica na mesma pasta do original, com <code>-editado</code> no nome.</li>
+</ol>
+<p>O editor corta as pausas, coloca a legenda palavra por palavra, os destaques, o logo e a chamada final, e acerta o volume.</p>
+
+<h2 id="sindicato">Dados do sindicato</h2>
+<p>Cores, logo, chamada final e @ da rede social. Você preenche <b>uma vez só</b>: ficam salvos para os próximos vídeos.</p>
+<ul>
+  <li>Clique em <b>Dados do sindicato</b> para abrir.</li>
+  <li>O jeito mais fácil: <b>Importar do site ou PDF...</b> Cole o endereço do site do sindicato ou escolha o PDF do
+      manual de marca. O editor sugere as cores e o logo; confira.</li>
+  <li>Para trocar uma cor, clique nela.</li>
+  <li>Instagram e Facebook não funcionam na importação, porque pedem login.</li>
+</ul>
+
+<h2 id="estilo">Estilo</h2>
+<ul>
+  <li><b>Convocação:</b> letras grandes em caixa colorida, legenda em maiúsculas.</li>
+  <li><b>Campanha:</b> letras grandes soltas.</li>
+  <li><b>Informativo:</b> legenda em tarja, mais sóbrio.</li>
+  <li><b>Copiar de um vídeo de exemplo...:</b> escolha um vídeo cujo jeito você gosta. O editor lê a posição e o tamanho
+      da legenda, maiúsculas ou minúsculas, tarja ou contorno, os destaques e o ritmo de cortes, e cria o
+      <b>Meu estilo</b>. Leva de meio minuto a 2 minutos.
+      <br><b>Não copia:</b> a fonte exata, animações, figurinhas e efeitos. As cores continuam as do sindicato.</li>
+</ul>
+
+<h2 id="duvidas">Dúvidas comuns</h2>
+
+<h3>Um destaque “ficou de fora”. Por quê?</h3>
+<p>O editor não achou aquelas palavras na fala. Ele mostra o trecho mais parecido que ouviu. Copie a frase do jeito que
+foi dita (use <b>Ver o que foi dito</b>) e edite de novo.</p>
+
+<h3>A legenda escreveu um nome errado.</h3>
+<p>Use as <b>Correções da legenda</b>: <code>errado=certo</code>, uma por linha. Colar o roteiro também ajuda o editor a
+acertar nomes.</p>
+
+<h3>O primeiro uso demorou muito.</h3>
+<p>Na primeira vez, o editor baixa o reconhecimento de fala (1,6 GB). Isso acontece <b>uma vez só</b>. Depois funciona sem
+internet.</p>
+
+<h3>Apareceu “o limite é 90 s”.</h3>
+<p>Mesmo sem as pausas, o vídeo passou de 90 segundos. Corte o começo ou o fim no editor do celular e tente de novo.</p>
+
+<h3>Apareceu um aviso sobre cores.</h3>
+<p>A combinação de cores deixa o texto difícil de ler. Abra <b>Dados do sindicato</b> e escolha uma cor mais escura ou mais
+diferente, como o aviso sugere.</p>
+
+<h3>Apareceu “Não consegui montar o vídeo”.</h3>
+<p>Tente de novo. Se repetir, copie a mensagem inteira (com o detalhe técnico) e mande para quem cuida do editor.</p>
+
+<h2 id="teclado">Usar pelo teclado</h2>
+<ul>
+  <li><kbd>Tab</kbd> vai para o próximo campo; <kbd>Shift</kbd> + <kbd>Tab</kbd> volta.</li>
+  <li><kbd>Espaço</kbd> aperta o botão selecionado (inclusive as cores).</li>
+  <li><kbd>F1</kbd> abre esta Ajuda.</li>
+  <li><kbd>Ctrl</kbd> <kbd>+</kbd> e <kbd>Ctrl</kbd> <kbd>−</kbd> aumentam e diminuem a letra da janela.</li>
+  <li>Nas janelas menores: <kbd>Esc</kbd> fecha; <kbd>Enter</kbd> confirma (no Colar roteiro, <kbd>Ctrl</kbd> + <kbd>Enter</kbd>).</li>
+</ul>
+<div class="caixa">
+  <b>Leitor de tela (NVDA, Narrador):</b> os avisos e a mensagem de vídeo pronto são lidos normalmente, mas os campos da
+  janela principal são lidos sem nome. Use esta Ajuda para saber a ordem: vídeo, frases em destaque, correções, estilo,
+  dados do sindicato, editar vídeo.
+</div>
+
+</body>
+</html>
