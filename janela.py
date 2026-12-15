@@ -1,7 +1,8 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["faster-whisper>=1.1", "numpy>=1.26", "static-ffmpeg>=2.7", "pypdfium2>=4.30", "rapidocr>=3.4", "onnxruntime>=1.17"]
+# dependencies = ["faster-whisper>=1.1", "numpy>=1.26", "static-ffmpeg>=2.7", "pypdfium2>=4.30", "rapidocr>=3.4", "onnxruntime>=1.17", "yt-dlp>=2026.12.12"]
 # ///
+# shortcut: o yt-dlp fica na versão da instalação; quando as redes mudarem, suba a versão mínima acima e publique
 """Editor Vídeo Sindical: a janela. Escolha o vídeo, escreva os destaques e clique em Editar."""
 from __future__ import annotations
 
@@ -92,6 +93,8 @@ class Janela:
         self.lista_estilos.pack(side="left", padx=8)
         self.lista_estilos.bind("<<ComboboxSelected>>", lambda _e: self.copiar_estilo() if self.estilo.get() == COPIAR else None)
         self.atualizar_estilos()
+        self.som = tk.BooleanVar(value=self.perfil["som"])
+        ttk.Checkbutton(linha, text="Som quando o destaque aparece", variable=self.som).pack(side="left", padx=8)
 
         # identidade é preenchida uma vez: fica recolhida, a não ser para quem ainda não preencheu
         self.b_sindicato = ttk.Button(q, command=self.mostrar_sindicato)
@@ -116,6 +119,13 @@ class Janela:
         self.logo = tk.StringVar(value=self.perfil["logo"])
         ttk.Entry(linha, textvariable=self.logo).pack(side="left", fill="x", expand=True)
         ttk.Button(linha, text="Escolher...", command=self.escolher_logo).pack(side="left", padx=(8, 0))
+        linha = ttk.Frame(caixa)
+        linha.pack(fill="x", pady=(8, 0))
+        ttk.Label(linha, text="Canto do logo:", width=16).pack(side="left")
+        nomes = {v: k for k, v in editar.CANTOS.items()}
+        self.canto = tk.StringVar(value=nomes.get(self.perfil["logo_pos"], "Em cima, à direita"))
+        ttk.Combobox(linha, textvariable=self.canto, values=list(editar.CANTOS), state="readonly", width=22).pack(side="left")
+        ttk.Label(linha, text="sempre fora da área que o Instagram cobre", foreground="#666").pack(side="left", padx=(8, 0))
         self.campos = {}
         for chave, nome, ex in (("chamada", "Chamada final:", "ex.: Vote dia 25"),
                                 ("rede", "@ da rede social:", "ex.: @sindicato")):
@@ -127,8 +137,10 @@ class Janela:
             ttk.Label(linha, text=ex, foreground="#666").pack(side="left", padx=(8, 0))
 
         self.acoes = linha = ttk.Frame(q)
-        self.b_fala = ttk.Button(linha, text="Ver o que foi dito", command=lambda: self.rodar(so_fala=True))
+        self.b_fala = ttk.Button(linha, text="Ver o que foi dito", command=lambda: self.rodar("fala"))
         self.b_fala.pack(side="left", anchor="s")
+        self.b_previa = ttk.Button(linha, text="Ver prévia", command=lambda: self.rodar("previa"))
+        self.b_previa.pack(side="left", anchor="s", padx=8)
         self.b_editar = tk.Button(linha, text="5. Editar vídeo", command=self.rodar, font=self.f["botao"],
                                   relief="flat", cursor="hand2", padx=24, pady=8, highlightthickness=3,
                                   highlightcolor="#000000", highlightbackground="SystemButtonFace")
@@ -170,14 +182,50 @@ class Janela:
 
     def copiar_estilo(self) -> None:
         self.estilo.set(estilo_inicial())
-        f = filedialog.askopenfilename(title="Vídeo de exemplo, com o estilo que você quer copiar",
-                                       filetypes=VIDEOS)
-        if not f:
-            return
-        self.ocupado(True)
-        log = lambda m: self.fila.put(("log", m))
-        threading.Thread(target=lambda: self.fila.put(("estilo", estilo_video.copiar_estilo(Path(f), log))),
-                         daemon=True).start()
+        jan = tk.Toplevel(self.raiz)
+        jan.title("Copiar o estilo de um vídeo de exemplo")
+        jan.transient(self.raiz)
+        ttk.Label(jan, padding=(10, 10, 10, 4), justify="left",
+                  text="Cole o link de um Reels, TikTok ou Shorts de que você gosta,\n"
+                       "ou escolha um vídeo que já está no computador.").pack(anchor="w")
+        link = tk.StringVar()
+        campo = ttk.Entry(jan, textvariable=link, width=60)
+        campo.pack(fill="x", padx=10)
+        campo.focus_set()
+
+        def comecar(origem: str) -> None:
+            jan.destroy()
+            self.ocupado(True)
+            log = lambda m: self.fila.put(("log", m))
+
+            def ir() -> None:
+                try:
+                    copiar = estilo_video.copiar_do_link if origem.startswith("http") else \
+                        (lambda o, lg: estilo_video.copiar_estilo(Path(o), lg))
+                    self.fila.put(("estilo", copiar(origem, log)))
+                except BaseException as e:
+                    self.fila.put(("erro", str(e) or e.__class__.__name__))
+            threading.Thread(target=ir, daemon=True).start()
+
+        def usar_link() -> None:
+            if not link.get().strip().startswith("http"):
+                messagebox.showinfo(TITULO, "Cole um link que comece com http, ou escolha um arquivo.", parent=jan)
+                return
+            comecar(link.get().strip())
+
+        def arquivo() -> None:
+            f = filedialog.askopenfilename(parent=jan, title="Vídeo de exemplo, com o estilo que você quer copiar",
+                                           filetypes=VIDEOS)
+            if f:
+                comecar(f)
+
+        linha = ttk.Frame(jan, padding=10)
+        linha.pack(fill="x")
+        ttk.Button(linha, text="Usar o link (Enter)", command=usar_link).pack(side="left")
+        ttk.Button(linha, text="Escolher arquivo...", command=arquivo).pack(side="left", padx=8)
+        ttk.Button(linha, text="Cancelar (Esc)", command=jan.destroy).pack(side="right")
+        campo.bind("<Return>", lambda _e: usar_link())
+        jan.bind("<Escape>", lambda _e: jan.destroy())
 
     def colar_roteiro(self) -> None:
         jan = tk.Toplevel(self.raiz)
@@ -237,6 +285,26 @@ class Janela:
         ttk.Button(linha, text="Usar como destaque (Enter)", command=usar).pack(side="left")
         ttk.Button(linha, text="Fechar (Esc)", command=jan.destroy).pack(side="right")
         caixa.bind("<Return>", lambda _e: (usar(), "break")[1])
+        jan.bind("<Escape>", lambda _e: jan.destroy())
+
+    def mostrar_previa(self, png: Path) -> None:
+        jan = tk.Toplevel(self.raiz)
+        jan.title("Prévia do vídeo")
+        jan.transient(self.raiz)
+        img = tk.PhotoImage(file=str(png))
+        passo = max(1, -(-img.height() // max(self.raiz.winfo_screenheight() - 260, 300)))  # cabe na tela
+        img = img.subsample(passo)
+        rotulo = ttk.Label(jan, image=img)
+        rotulo.image = img  # sem esta referência o Tk apaga a imagem
+        rotulo.pack(padx=10, pady=(10, 4))
+        ttk.Label(jan, padding=(10, 0), wraplength=img.width(), justify="left",
+                  text="A prévia mostra o primeiro destaque (se houver) e um trecho com legenda. As faixas escuras mostram onde o Instagram "
+                       "põe nome, texto e botões: legenda, destaque e logo ficam fora delas. "
+                       "Para mudar o canto do logo, abra Dados do sindicato.").pack(anchor="w")
+        linha = ttk.Frame(jan, padding=10)
+        linha.pack(fill="x")
+        ttk.Button(linha, text="Está bom: editar o vídeo", command=lambda: (jan.destroy(), self.rodar())).pack(side="left")
+        ttk.Button(linha, text="Fechar (Esc)", command=jan.destroy).pack(side="right")
         jan.bind("<Escape>", lambda _e: jan.destroy())
 
     def importar(self) -> None:
@@ -354,7 +422,7 @@ class Janela:
         if self.pronto:
             os.startfile(self.pronto)  # shortcut: só Windows, que é onde a janela é usada
 
-    def rodar(self, so_fala: bool = False) -> None:
+    def rodar(self, modo: str = "editar") -> None:
         video = Path(self.video.get().strip().strip('"'))
         if not video.is_file():
             messagebox.showwarning(TITULO, "Escolha primeiro o vídeo.")
@@ -363,15 +431,20 @@ class Janela:
         trocas = [x for x in linhas(self.trocas) if "=" in x]
         destaques = linhas(self.destaques)
         self.perfil.update({k: v.get().strip() for k, v in self.campos.items()},
-                           logo=self.logo.get().strip().strip('"'))
+                           logo=self.logo.get().strip().strip('"'), logo_pos=editar.CANTOS[self.canto.get()],
+                           som=self.som.get())
         editar.salvar_perfil(self.perfil)
         self.ocupado(True)
-        threading.Thread(target=self.trabalho, args=(video, destaques, trocas, so_fala), daemon=True).start()
+        threading.Thread(target=self.trabalho, args=(video, destaques, trocas, modo), daemon=True).start()
 
-    def trabalho(self, video: Path, destaques: list[str], trocas: list[str], so_fala: bool) -> None:
+    def trabalho(self, video: Path, destaques: list[str], trocas: list[str], modo: str) -> None:
         log = lambda m: self.fila.put(("log", m))
         try:
-            if so_fala:
+            if modo == "previa":
+                log("Montando a prévia (na primeira vez o editor ouve o vídeo, cerca de 1 minuto)...")
+                self.fila.put(("previa", editar.editar(video, destaques, trocas, self.prompt, estilo=self.estilo.get(),
+                                                       perfil=dict(self.perfil), log=log, so_previa=True)))
+            elif modo == "fala":
                 log("Ouvindo o vídeo (cerca de 1 minuto)...")
                 palavras = editar.fala(video, self.prompt, trocas)
                 self.fila.put(("fala", " ".join(p["txt"] for p in palavras)))
@@ -392,6 +465,8 @@ class Janela:
                 self.escrever(valor)
             elif tipo == "fala":
                 self.mostrar_fala(valor)
+            elif tipo == "previa":
+                self.mostrar_previa(valor)
             elif tipo == "estilo":
                 self.atualizar_estilos(estilo_video.NOME)
                 self.escrever("Estilo copiado: " + "; ".join(valor))
@@ -427,6 +502,7 @@ class Janela:
     def ocupado(self, sim: bool) -> None:
         estado = "disabled" if sim else "normal"
         self.b_fala.config(state=estado)
+        self.b_previa.config(state=estado)
         self.b_editar.config(state=estado)
         self.b_editar.config(text="Trabalhando..." if sim else "5. Editar vídeo")
         self.b_editar.config(bg="#d9d9d9") if sim else self.pintar_botao()  # cinza enquanto trabalha
@@ -441,7 +517,7 @@ class Janela:
 def preparar() -> None:
     """Usado pelo instalador: baixa agora tudo o que o primeiro uso baixaria (ffmpeg, leitor de texto)."""
     print("ffmpeg:", editar.ffmpeg())
-    import faster_whisper, pypdfium2  # noqa: F401  (confirma que as bibliotecas instalaram)
+    import faster_whisper, pypdfium2, yt_dlp  # noqa: F401  (confirma que as bibliotecas instalaram)
     from rapidocr import RapidOCR
     RapidOCR()  # baixa os modelos do leitor de texto (uns 15 MB)
     print("modelo de voz no pacote:", editar.MODELO_LOCAL.is_dir())

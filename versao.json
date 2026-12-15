@@ -1,12 +1,12 @@
 {
-  "versao": "1.0",
-  "notas": "Primeira versão publicada",
+  "versao": "1.1",
+  "notas": "Prévia antes de editar, som no destaque, canto do logo, área útil do Instagram e copiar estilo por link",
   "arquivos": {
-    "janela.py": "e5bf95fae05235cb0c6bb573aef654ffbd219e131944b2e0ccb28c7dbdc2829e",
-    "editar.py": "96307996a81eef53bd032154d44289853ed00dd67fa221ef0a113e6f442c9c73",
+    "janela.py": "690bf02bc2908e37ba2ba7402b3a7bf2390f1b6975466517a940ba14726a3b55",
+    "editar.py": "0f85f6caa53e685f0fca0d58d4b0a147793546a6711e8fab4829acb7a3667335",
     "identidade.py": "d9ff9bcb27c68ee80ea74cf7622549686fdb349adc91f40a54594049a6758c6f",
-    "estilo_video.py": "c84b7d49e905aecf82d3382fb1db541d100f159f0ce910355e788f2684665497",
+    "estilo_video.py": "05b7646833e0dd62f91cdc0ca89056f420d089f9910a68131da86b2b130b002d",
     "atualizar.py": "d34b97db2d8a079a47f8d4878fbf6365de25c055d327876893f2bdc11227dff7",
-    "AJUDA.html": "1196a15bd74c959587bf48b94d8c2362f835fb66b43f51b85ee0c88bcd5eb722"
+    "AJUDA.html": "c9d606187adf6d93d029ee44f59ba67b38f7ec51846825e86eaed8fbc6e2d8be"
   }
 }

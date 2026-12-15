@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+import wave
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -33,17 +34,21 @@ JANELA = 0.01      # 10 ms por medida de volume
 PAUSA_MIN = 0.25   # silêncio a partir disto vira corte
 FOLGA = 0.06       # silêncio mantido de cada lado da emenda (emenda fica com ~0,12 s)
 W, H = 1080, 1920
+# área útil do Reels: em cima, embaixo e à direita o Instagram põe nome, texto do post e botões por cima do vídeo
+SEGURA_TOPO, SEGURA_BAIXO, SEGURA_DIR, SEGURA_ESQ = 250, 420, 140, 60
+CANTOS = {"Em cima, à direita": "sup-dir", "Em cima, à esquerda": "sup-esq",
+          "Embaixo, à direita": "inf-dir", "Embaixo, à esquerda": "inf-esq"}
 LIMITE_S = 90      # Reels do sindicato nunca passam disso
 PERFIL_ARQ = Path.home() / ".editor-video-sindical" / "perfil.json"
-PERFIL_PADRAO = {"cor1": "#ff7a1a", "cor2": "#ffd400", "logo": "", "chamada": "", "rede": "", "letra": 10}
+PERFIL_PADRAO = {"cor1": "#ff7a1a", "cor2": "#ffd400", "logo": "", "chamada": "", "rede": "", "letra": 10, "logo_pos": "sup-dir", "som": True}
 # cor1 = cor principal do sindicato, cor2 = cor de apoio. O estilo decide onde cada uma entra.
 ESTILOS = {
     "Convocação": {"fonte": "Anton", "leg_tam": 74, "leg_caixa": False, "leg_maiusc": True, "dest_tam": 150, "dest_caixa": True},
     "Campanha": {"fonte": "Anton", "leg_tam": 74, "leg_caixa": False, "leg_maiusc": False, "dest_tam": 150, "dest_caixa": False},
-    "Informativo": {"fonte": "Montserrat", "leg_tam": 54, "leg_caixa": True, "leg_maiusc": False, "dest_tam": 110, "dest_caixa": False},
+    "Informativo": {"fonte": "Montserrat", "leg_tam": 54, "leg_caixa": True, "leg_maiusc": False, "dest_tam": 110, "dest_caixa": False, "som": "clique"},
 }
 ZOOM_CORTE, ZOOM_DESTAQUE = 1.08, 1.16  # leve a cada corte (disfarça o pulo); mais perto no destaque
-ESTILO_PADRAO = {"leg_y": 390, "palavras": 3, "dest_y": 1230, "zoom": ZOOM_CORTE}  # o que os estilos prontos não dizem
+ESTILO_PADRAO = {"leg_y": 390, "palavras": 3, "dest_y": 1230, "zoom": ZOOM_CORTE, "som": "woosh"}  # o que os estilos prontos não dizem
 ESTILOS_ARQ = PERFIL_ARQ.parent / "estilos.json"  # "Meu estilo", copiado de um vídeo de exemplo (estilo_video.py)
 try:
     ESTILOS.update(json.loads(ESTILOS_ARQ.read_text(encoding="utf-8")))
@@ -267,7 +272,9 @@ def cor_ass(hexa: str) -> str:
 
 def montar_ass(palavras: list[dict], destaques: list[str], total: float, segura: float, estilo: str = "Campanha",
                perfil: dict | None = None, log=print, janelas: list | None = None) -> str:
-    e = ESTILOS[estilo]
+    e = dict(ESTILOS[estilo])
+    e["leg_y"] = max(e["leg_y"], SEGURA_BAIXO)  # estilo copiado pode vir baixo demais: sobe para fora dos botões
+    e["dest_y"] = max(SEGURA_TOPO + e["dest_tam"], min(e["dest_y"], H - SEGURA_BAIXO - 2 * e["leg_tam"] - e["dest_tam"] // 2))
     perfil = {**PERFIL_PADRAO, **(perfil or {})}
     cor_marca = perfil["cor2"] if e["dest_caixa"] else perfil["cor1"]  # na caixa (cor1) a marca vai na cor2
     tem_final = bool(perfil["chamada"] or perfil["rede"])
@@ -391,17 +398,69 @@ def pedacos_zoom(trechos: list[tuple[float, float]], janelas: list[tuple[float, 
     return out
 
 
+def enquadrar(z: float) -> str:
+    """Filtro que leva o quadro a 1080x1920 com zoom z; o rosto fica no terço de cima, então o zoom puxa para lá."""
+    return (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"scale={round(W * z / 2) * 2}:{round(H * z / 2) * 2},crop={W}:{H}:(iw-{W})/2:(ih-{H})*0.35,setsar=1")
+
+
+def pos_logo(canto: str, leg_y: int, leg_tam: int) -> tuple[str, str]:
+    """(x, y) do logo pequeno, como expressão do ffmpeg, sempre dentro da área útil."""
+    x = f"{SEGURA_ESQ}" if canto.endswith("esq") else f"{W - SEGURA_DIR}-overlay_w"
+    y = f"{SEGURA_TOPO}" if canto.startswith("sup") else f"{H - max(leg_y, SEGURA_BAIXO) - 2 * leg_tam - 40}-overlay_h"
+    return x, y  # embaixo: logo fica logo acima da legenda
+
+
+def filtro_logo(logo: str, entrada: str, total: float, final: bool, janelas, canto: str, e: dict) -> list[str]:
+    """Pequeno no canto escolhido durante a fala; grande no cartão final."""
+    claro, alt = medir_logo(logo)
+    placa = (f"color=c=black@0.55:s={LOGO_CANTO + 40}x{alt + 24},format=rgba[pl];[pl][ls]overlay=20:12:shortest=1[lp]"
+             if claro else "[ls]null[lp]")  # logo branco some em parede clara: ganha placa escura
+    x, y = pos_logo(canto, e["leg_y"], e["leg_tam"])
+    quando = f"lt(t,{total:.3f})"
+    if canto.startswith("inf"):  # embaixo ele divide espaço com o destaque: sai enquanto o destaque aparece
+        quando += "".join(f"*not(between(t,{a:.3f},{b:.3f}))" for a, b in janelas)
+    grande = ",split[l1][l2];[l2]scale=420:-1[lg];[l1]" if final else ","  # o logo grande só existe com cartão final
+    return [f"[1:v]format=rgba{grande}scale={LOGO_CANTO}:-2[ls];{placa}",
+            f"[{entrada}][lp]overlay=x={x}:y={y}:enable='{quando}'"
+            + (f"[vl];[vl][lg]overlay=x=(W-overlay_w)/2:y=560:enable='gte(t,{total:.3f})'[vo]" if final else "[vo]")]
+
+
+def som_destaque(tipo: str) -> tuple[Path, float]:
+    """Gera o som curto que acompanha a entrada do destaque (feito aqui, sem arquivo de terceiros). Devolve (wav, pico)."""
+    sr, rng = 48000, np.random.default_rng(7)
+    if tipo == "clique":
+        t = np.arange(int(0.06 * sr)) / sr
+        x, pico = (np.sin(2 * np.pi * 1800 * t) * 0.6 + rng.standard_normal(len(t)) * 0.4) * np.exp(-t / 0.008), 0.0
+    else:  # woosh: ruído que cresce, passa e some; o filtro abre até o pico e fecha depois
+        t = np.arange(int(0.45 * sr)) / sr
+        pico = 0.18
+        abre = np.interp(t, [0, pico, t[-1]], [0.02, 0.35, 0.03])
+        ruido, y, acc = rng.standard_normal(len(t)), np.zeros(len(t)), 0.0
+        for i in range(len(t)):
+            acc += abre[i] * (ruido[i] - acc)
+            y[i] = acc
+        x = y * np.interp(t, [0, pico, t[-1]], [0, 1, 0]) ** 2
+    x = x / np.abs(x).max() * 0.9
+    TRABALHO.mkdir(exist_ok=True)
+    arq = TRABALHO / f"som-{tipo}.wav"
+    with wave.open(str(arq), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(sr)
+        w.writeframes((x * 32767).astype(np.int16).tobytes())
+    return arq, pico
+
+
 def renderizar(video: Path, saida: Path, trechos: list[tuple[float, float]], segura: float, logo: str = "",
-               final: bool = False, janelas: list[tuple[float, float]] = (), zoom_corte: float = ZOOM_CORTE) -> None:
+               final: bool = False, janelas: list[tuple[float, float]] = (), estilo: str = "Campanha",
+               canto: str = "sup-dir", som: str = "") -> None:
+    e = ESTILOS[estilo]
     f = []
     for i, (a, b) in enumerate(trechos):
         f.append(f"[0:a]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,"
                  f"afade=t=out:st={b - a - 0.01:.3f}:d=0.01[a{i}]")
-    pedacos = pedacos_zoom(trechos, list(janelas), zoom_corte)
-    for i, (a, b, z) in enumerate(pedacos):  # rosto fica no terço de cima: o zoom puxa para lá
-        f.append(f"[0:v]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,"
-                 f"crop={W}:{H},scale={round(W * z / 2) * 2}:{round(H * z / 2) * 2},crop={W}:{H}:(iw-{W})/2:(ih-{H})*0.35,"
-                 f"setsar=1[v{i}]")
+    pedacos = pedacos_zoom(trechos, list(janelas), e["zoom"])
+    for i, (a, b, z) in enumerate(pedacos):
+        f.append(f"[0:v]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS,{enquadrar(z)}[v{i}]")
     f.append("".join(f"[v{i}]" for i in range(len(pedacos))) + f"concat=n={len(pedacos)}:v=1:a=0[vc]")
     f.append("".join(f"[a{i}]" for i in range(len(trechos))) + f"concat=n={len(trechos)}:v=0:a=1[ac]")
     # caminhos relativos à pasta do script: o filtro subtitles não aceita "C:" sem escapar
@@ -409,16 +468,21 @@ def renderizar(video: Path, saida: Path, trechos: list[tuple[float, float]], seg
     f.append(f"[vc]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30,"
              f"tpad=stop_mode=clone:stop_duration={segura},subtitles=trabalho/legenda.ass:fontsdir=fontes"
              + ("[vs]" if logo else "[vo]"))
-    if logo:  # pequeno no canto durante a fala; grande no cartão final
-        claro, alt = medir_logo(logo)
-        canto = (f"color=c=black@0.55:s={LOGO_CANTO + 40}x{alt + 24},format=rgba[pl];[pl][ls]overlay=20:12:shortest=1[lp]"
-                 if claro else "[ls]null[lp]")  # logo branco some em parede clara: ganha placa escura
-        f.append(f"[1:v]format=rgba,split[l1][l2];[l1]scale={LOGO_CANTO}:-2[ls];{canto};[l2]scale=420:-1[lg]")
-        f.append(f"[vs][lp]overlay=x=940-overlay_w:y=240:enable='lt(t,{total:.3f})'"
-                 + (f"[vl];[vl][lg]overlay=x=(W-overlay_w)/2:y=560:enable='gte(t,{total:.3f})'[vo]" if final else "[vo]"))
-    f.append(f"[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad=pad_dur={segura}[ao]")
-    entrada_logo = ["-i", logo] if logo else []
-    r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), *entrada_logo,
+    if logo:
+        f += filtro_logo(logo, "vs", total, final, janelas, canto, e)
+    sons = [a + 0.05 for a, _ in janelas] if som else []  # +0,05: a palavra começa logo depois da janela
+    f.append("[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" + ("[an]" if sons else f",apad=pad_dur={segura}[ao]"))
+    entradas = ["-i", logo] if logo else []
+    if sons:  # o pico do som cai exatamente quando a palavra do destaque entra
+        arq, pico = som_destaque(som)
+        k = 2 if logo else 1
+        entradas += ["-i", str(arq)]
+        f.append(f"[{k}:a]aresample=48000,asplit={len(sons)}" + "".join(f"[s{i}]" for i in range(len(sons))))
+        for i, t in enumerate(sons):
+            f.append(f"[s{i}]adelay={max(t - pico, 0) * 1000:.0f}:all=1,volume=0.25[d{i}]")
+        f.append("[an]" + "".join(f"[d{i}]" for i in range(len(sons))) + f"amix=inputs={len(sons) + 1}:normalize=0:"
+                 f"duration=first,alimiter=limit=0.84,apad=pad_dur={segura}[ao]")
+    r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), *entradas,
                         "-filter_complex", ";".join(f), "-map", "[vo]", "-map", "[ao]",
                         "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(saida)],
@@ -452,6 +516,55 @@ def avisos_de_cor(perfil: dict, estilo: str) -> list[str]:
 
 
 LOGO_CANTO = 220  # largura do logo no canto, em px
+
+
+def previa(video: Path, png: Path, trechos, instantes: list[float], logo: str, final: bool, janelas, estilo: str,
+           canto: str) -> None:
+    """Quadros do vídeo pronto nos instantes pedidos, lado a lado, com as faixas que o Instagram cobre marcadas."""
+    quadros = []
+    for n, t in enumerate(instantes):
+        quadros.append(png.with_name(f"previa-{n}.png"))
+        quadro(video, quadros[-1], trechos, t, logo, final, janelas, estilo, canto)
+    r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
+                        *[x for q in quadros for x in ("-i", str(q))], "-filter_complex", _juntar(len(quadros)),
+                        "-frames:v", "1", str(png)],
+                       capture_output=True, text=True, **SEM_JANELA)
+    if r.returncode:
+        sys.exit("Não consegui montar a prévia.\n\nDetalhe técnico:\n" + r.stderr[-1500:])
+
+
+def _juntar(n: int) -> str:
+    """Filtro que põe n quadros lado a lado, com uma faixa branca entre eles."""
+    if n == 1:
+        return "[0]null"
+    pads = "".join(f"[{i}]pad=iw+30:ih:0:0:white[p{i}];" for i in range(n - 1))
+    return pads + "".join(f"[p{i}]" for i in range(n - 1)) + f"[{n - 1}]hstack={n}"
+
+
+def quadro(video: Path, png: Path, trechos, t: float, logo: str, final: bool, janelas, estilo: str, canto: str) -> None:
+    """Um quadro do vídeo pronto, no instante t, com as faixas que o Instagram cobre marcadas por cima."""
+    o = 0.0
+    for a, b, z in pedacos_zoom(trechos, list(janelas), ESTILOS[estilo]["zoom"]):
+        if o + (b - a) > t:
+            break
+        o += b - a
+    fonte = "fontes/Montserrat-Variable.ttf"
+    faixa = lambda y, h, x=0, w=W: f"drawbox=x={x}:y={y}:w={w}:h={h}:color=black@0.45:t=fill"
+    nota = lambda y, txt: f"drawtext=fontfile={fonte}:text='{txt}':fontsize=56:fontcolor=white:borderw=4:bordercolor=black:x=(w-tw)/2:y={y}"
+    guias = ",".join([faixa(0, SEGURA_TOPO), faixa(H - SEGURA_BAIXO, SEGURA_BAIXO),
+                      faixa(900, H - SEGURA_BAIXO - 900, W - SEGURA_DIR, SEGURA_DIR),
+                      nota(SEGURA_TOPO - 80, "Área coberta pelo Instagram"),
+                      nota(H - SEGURA_BAIXO + 30, "Área coberta pelo Instagram")])
+    f = [f"[0:v]setpts=PTS-STARTPTS+{t:.3f}/TB,{enquadrar(z)},fps=30,"  # relógio em t: legenda e logo do instante certo
+         f"subtitles=trabalho/legenda.ass:fontsdir=fontes" + ("[vs]" if logo else "[vo]")]
+    if logo:
+        f += filtro_logo(logo, "vs", sum(b - a for a, b in trechos), final, janelas, canto, ESTILOS[estilo])
+    f.append(f"[vo]{guias}[vg]")
+    r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{a + t - o:.3f}", "-i", str(video),
+                        *(["-i", logo] if logo else []), "-filter_complex", ";".join(f), "-map", "[vg]",
+                        "-frames:v", "1", str(png)], cwd=AQUI, capture_output=True, text=True, **SEM_JANELA)
+    if r.returncode:
+        sys.exit("Não consegui montar a prévia.\n\nDetalhe técnico:\n" + r.stderr[-1500:])
 
 
 def rgba(imagem: str | Path, largura: int) -> np.ndarray:
@@ -521,6 +634,15 @@ def autoteste() -> None:
         not avisos_de_cor({"cor1": "#c8102e", "cor2": "#ffd400"}, "Convocação")
     assert avisos_de_cor({"cor1": "#0a1a3a", "cor2": "#fff"}, "Campanha") and \
         not avisos_de_cor({"cor1": "#ff7a1a", "cor2": "#ffd400"}, "Campanha")
+    ass = montar_ass(w, [], 1.0, 1.5, "Campanha")  # legenda nunca abaixo da área útil
+    assert f",140,140,{SEGURA_BAIXO},1" in ass, ass
+    assert pos_logo("sup-dir", 390, 74) == (f"{W - SEGURA_DIR}-overlay_w", f"{SEGURA_TOPO}")
+    assert pos_logo("inf-esq", 420, 74) == (f"{SEGURA_ESQ}", f"{H - 420 - 148 - 40}-overlay_h")
+    for tipo in ("woosh", "clique"):
+        arq, pico = som_destaque(tipo)
+        with wave.open(str(arq)) as wv:
+            x = np.abs(np.frombuffer(wv.readframes(wv.getnframes()), np.int16).astype(float))
+        assert abs(np.convolve(x, np.ones(480) / 480, "same").argmax() / 48000 - pico) < 0.05, tipo  # pico onde diz
     print("autoteste ok")
 
 
@@ -531,8 +653,8 @@ def fala(video: Path, prompt: str = "", trocas=(), refazer: bool = False, audio=
 
 def editar(video: Path, destaques=(), trocas=(), prompt: str = "", estilo: str = "Campanha", perfil: dict | None = None,
            segura: float = 1.5, limiar: float | None = None, saida: Path | None = None, refazer: bool = False,
-           log=print) -> Path:
-    """Edita o vídeo inteiro e devolve o caminho do arquivo pronto."""
+           log=print, so_previa: bool = False) -> Path:
+    """Edita o vídeo inteiro e devolve o caminho do arquivo pronto (ou só a imagem de prévia)."""
     perfil = {**PERFIL_PADRAO, **(perfil if perfil is not None else carregar_perfil())}
     final = bool(perfil["chamada"] or perfil["rede"])
     segura = max(segura, 2.5) if final else segura  # tempo de ler a chamada
@@ -540,7 +662,7 @@ def editar(video: Path, destaques=(), trocas=(), prompt: str = "", estilo: str =
     if perfil["logo"] and not logo:
         log("Atenção: não achei o arquivo do logo, então o vídeo vai sair sem ele. "
             "Escolha o logo de novo em Dados do sindicato.")
-    for aviso in avisos_de_cor(perfil, estilo):
+    for aviso in avisos_de_cor(perfil, estilo) if not so_previa else []:
         log("Atenção: " + aviso)
     log("Ouvindo o vídeo (cerca de 1 minuto)...")
     audio = ler_audio(video)
@@ -557,10 +679,18 @@ def editar(video: Path, destaques=(), trocas=(), prompt: str = "", estilo: str =
     janelas: list = []
     (TRABALHO / "legenda.ass").write_text(montar_ass(no_corte, list(destaques), total, segura, estilo, perfil, log,
                                                      janelas), encoding="utf-8")
+    canto = perfil["logo_pos"] if perfil["logo_pos"] in CANTOS.values() else "sup-dir"
+    if so_previa:  # o primeiro destaque inteiro na tela e um trecho só com legenda (onde o logo de baixo aparece)
+        png = TRABALHO / "previa.png"
+        fora = [p["f"] - 0.05 for p in no_corte if p["t"] > 0.5 and not any(a <= p["t"] <= b for a, b in janelas)]
+        instantes = ([janelas[0][1] - 0.15] if janelas else []) + [fora[0] if fora else total * 0.4]
+        previa(video, png, trechos, instantes, logo, final, janelas, estilo, canto)
+        return png
     saida = Path(saida or video.with_name(f"{video.stem}-editado.mp4")).resolve()
     log(f"Pausas cortadas: o vídeo foi de {len(audio) / SR:.0f} s para {total:.0f} s.")
     log("Montando o vídeo final...")
-    renderizar(video, saida, trechos, segura, logo, final, janelas, ESTILOS[estilo]["zoom"])
+    renderizar(video, saida, trechos, segura, logo, final, janelas, estilo, canto,
+               ESTILOS[estilo]["som"] if perfil["som"] else "")
     db_saida = volume_db(ler_audio(saida))  # o volume mudou no loudnorm: mede o limiar de novo
     sobra = silencios(db_saida, limiar_auto(db_saida), total)
     log("Volume ajustado para o padrão das redes sociais.")  # loudnorm em -14 LUFS no render

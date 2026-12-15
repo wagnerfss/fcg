@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -125,18 +127,43 @@ def medir(textos: list[dict], cps: float) -> tuple[dict, list[str]]:
     return e, copiado
 
 
-def copiar_estilo(video: Path, log=print) -> list[str]:
+def copiar_estilo(video: Path, log=print, origem: str = "") -> list[str]:
     """Analisa o vídeo de exemplo, salva o estilo como "Meu estilo" e devolve o que foi copiado."""
     log("Lendo o vídeo de exemplo (de meio minuto a 2 minutos, conforme o tamanho)...")
     fotos, dur = quadros(video)
     textos = so_legendas(ler_textos(fotos), len(fotos))
     estilo, copiado = medir(textos, cortes_por_segundo(video, dur))
-    estilo["origem"] = video.name
+    estilo["origem"] = origem or video.name
     ARQ.parent.mkdir(parents=True, exist_ok=True)
     ARQ.write_text(json.dumps({NOME: estilo}, ensure_ascii=False, indent=2, default=lambda o: o.item()),  # numpy -> python
                    encoding="utf-8")
     editar.ESTILOS[NOME] = estilo
     return copiado
+
+
+def copiar_do_link(url: str, log=print) -> list[str]:
+    """Baixa o vídeo do link só para medir o estilo e apaga em seguida: nada dele entra no vídeo do sindicato."""
+    if not re.match(r"https?://", url):
+        raise ValueError("Cole um link que comece com http.")
+    import yt_dlp
+    log("Baixando o vídeo de exemplo...")
+    pasta = Path(tempfile.mkdtemp())
+    try:
+        opcoes = {"format": "best[height<=720][ext=mp4]/best[height<=720]/best", "noplaylist": True,
+                  "outtmpl": str(pasta / "exemplo.%(ext)s"), "quiet": True, "no_warnings": True, "noprogress": True,
+                  "ffmpeg_location": editar.ffmpeg(), "match_filter": yt_dlp.utils.match_filter_func("duration <=? 180")}
+        try:
+            with yt_dlp.YoutubeDL(opcoes) as y:
+                y.download([url])
+        except Exception as e:
+            raise ValueError("Não consegui baixar deste link. Alguns sites, como o Instagram, às vezes pedem login. "
+                             "Salve o vídeo no celular, passe para o computador e use \"Escolher arquivo\".") from e
+        baixados = [f for f in pasta.iterdir() if f.suffix != ".part"]
+        if not baixados or editar.duracao(baixados[0]) > 180:
+            raise ValueError("Esse vídeo passa de 3 minutos ou não pôde ser baixado. Use um vídeo de exemplo mais curto.")
+        return copiar_estilo(baixados[0], log, url)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)  # o vídeo baixado não fica no computador
 
 
 def autoteste() -> None:

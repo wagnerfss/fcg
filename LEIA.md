@@ -23,7 +23,9 @@ Dois cliques no atalho **Editor Vídeo Sindical** (na área de trabalho ou nesta
    ajuda a legenda a acertar os nomes.
 3. Se a legenda errar uma palavra, escreva em **Correções**: `errado=certo`.
 4. Escolha o **estilo**: Convocação (letras em caixa colorida), Campanha (letras soltas) ou Informativo (legenda em tarja, mais sóbrio).
-   Ou escolha **"Copiar de um vídeo de exemplo..."**: o editor lê legenda, destaque e ritmo de um vídeo que você gosta e cria o **"Meu estilo"**. Fonte exata, animações e efeitos não são copiados; as cores continuam as do sindicato. A cada vídeo novo a janela pergunta se quer atualizar esse estilo.
+   Ou escolha **"Copiar de um vídeo de exemplo..."**: o editor lê legenda, destaque e ritmo de um vídeo que você gosta (arquivo ou link de Reels/TikTok/Shorts, baixado só para a análise e apagado depois) e cria o **"Meu estilo"**. Fonte exata, animações e efeitos não são copiados; as cores continuam as do sindicato. A cada vídeo novo a janela pergunta se quer atualizar esse estilo.
+
+   **"Ver prévia"** mostra em segundos como ficam destaque, legenda e logo, com as faixas que o Instagram cobre marcadas. Legenda, destaque e logo ficam sempre fora delas; o canto do logo se escolhe em Dados do sindicato. A caixa **"Som quando o destaque aparece"** põe um efeito curto, gerado pelo próprio editor, no instante em que o destaque entra.
 5. Na primeira vez, abra **Dados do sindicato** e preencha. O jeito mais fácil é **Importar do site ou PDF...**:
    cole o endereço do site do sindicato (ou escolha o PDF do manual de marca) e o editor sugere as cores e o logo.
    Confira e troque o que vier errado (clique na cor). Instagram e Facebook não funcionam (pedem login).
