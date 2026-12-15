@@ -73,3 +73,10 @@ Fonte Anton: SIL Open Font License (`fontes/OFL.txt`).
 uv run criar_instalador.py
 ```
 Cria `dist/EditorVideoSindical-instalador.zip` (1,5 GB), já com o reconhecimento de fala. Quem recebe extrai o ZIP e dá dois cliques em `Instalar.cmd` (instruções no `LEIA-PRIMEIRO.txt` dentro do pacote). Precisa de internet só na instalação, para o Python e as bibliotecas.
+
+## Publicar uma atualização
+
+```bash
+uv run publicar_atualizacao.py "o que mudou, em uma frase"
+```
+Envia a versão nova para o GitHub (github.com/wagnerfss/fcg). Quem instalou recebe o aviso ao abrir o editor e atualiza com um clique; cada arquivo é conferido pela impressão digital (SHA-256) antes da troca. Mudança no reconhecimento de fala ou no uv exige gerar e mandar o instalador de novo.
